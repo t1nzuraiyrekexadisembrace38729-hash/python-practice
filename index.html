@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crash site</title>
+<meta name="claude:search" content="Crash site is a turn-based sneaking puzzle game. You steer a small lilac alien around a hayfield at night, collect ship parts and get back to a crashed saucer while searchlights swing a quarter turn with every step. It has twelve levels with undo, restart and hints, and shows the fewest turns each level needs. Also known as an alien game, grid puzzle, stealth puzzle or Python game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--ground:#153a31;--panel:#1d4c3f;--key:#2b6454;--cream:#fff1c9;--soft:#c9dccb;--hay:#efc264;--coral:#ff7a5c;--mint:#8ff0d2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:linear-gradient(var(--ground) 340px,#0f2b25) #0f2b25;color:var(--cream);font:17px/1.45 Fredoka,"Trebuchet MS",system-ui,sans-serif;overflow-x:clip}
+.scene{position:absolute;inset:0 0 auto;height:360px;z-index:-1;background:linear-gradient(#14303a,#2f6166 55%,#e39a75 92%)}
+.scene svg{position:absolute;width:100%;height:100%}
+main{display:grid;gap:16px;justify-content:center;grid-template-columns:minmax(0,560px);max-width:1040px;margin:auto;padding:clamp(14px,2.6vh,26px) clamp(16px,3vw,32px) 28px}
+header{grid-column:1/-1}
+h1{margin:0;width:fit-content;font-size:clamp(32px,5vw,46px);font-weight:600;line-height:1.05}
+header p{margin:4px 0 0;width:fit-content;max-width:34em}
+.tray{align-self:start;padding:14px;border-radius:20px;background:#7a4d36;box-shadow:inset 0 3px #a06d4e,inset 0 -7px #55331f,0 12px 0 -4px #0a201b80}
+#board{display:block;width:100%;height:auto;overflow:visible;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.panel{display:grid;gap:12px;align-content:start;padding:18px;border-radius:20px;background:var(--panel)}
+h2{margin:0;font-size:24px;font-weight:600;line-height:1.15}
+#note{margin:0;min-height:4.35em}
+#note.bad{color:#ffb39f}
+.score{display:grid;grid-template-columns:1fr auto;align-items:center;color:var(--soft)}
+.score span{grid-column:1}
+.score b{font-weight:600;color:var(--cream)}
+.score #found{display:flex;grid-area:1/2/3/3}
+#found svg{width:38px;height:38px}
+#found .no{opacity:.28}
+button{min-height:44px;border:0;border-radius:12px;background:var(--key);color:var(--cream);font:500 16px/1 Fredoka,"Trebuchet MS",system-ui,sans-serif;cursor:pointer;box-shadow:inset 0 -4px #1f4d40;touch-action:manipulation}
+button:hover{background:#357564}
+button:active{box-shadow:none;transform:translateY(2px)}
+button:focus-visible{outline:3px solid var(--cream);outline-offset:2px}
+button[aria-disabled=true]{opacity:.45;cursor:default}
+.controls{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px}
+.pad{display:grid;grid-template:repeat(3,50px)/repeat(3,50px);gap:5px}
+.pad svg{width:22px;height:22px;display:block;margin:auto;fill:currentColor}
+.pad [data-go=up]{grid-area:1/2}.pad [data-go=left]{grid-area:2/1}.pad [data-go=wait]{grid-area:2/2}.pad [data-go=right]{grid-area:2/3}.pad [data-go=down]{grid-area:3/2}
+.tools{display:grid;gap:5px;align-content:start;grid-auto-rows:50px}
+#next{background:var(--coral);color:#2b0d05;box-shadow:inset 0 -4px #d4553a;font-weight:600}
+#next:hover{background:#ff9077}
+#levels{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+#levels button{position:relative;padding:0 0 4px}
+#levels .done::after{content:"";position:absolute;left:50%;bottom:9px;width:16px;height:3px;margin-left:-8px;border-radius:2px;background:currentColor}
+#levels .best{background:var(--hay);color:#3a2503;box-shadow:inset 0 -4px #bd8a2c}
+#levels [aria-current]{outline:3px solid var(--cream);outline-offset:-1px}
+.keys,.taps{margin:0;color:var(--soft);font-size:15px}
+@media(min-width:680px){
+  main{grid-template-columns:minmax(0,min(600px,calc(100vh - 172px))) clamp(270px,30vw,330px);gap:clamp(12px,2.4vh,22px) 22px}
+  .taps{display:none}
+}
+@media(min-width:680px) and (max-height:700px){ /* a laptop window: fit it all without scrolling */
+  main{grid-template-columns:minmax(0,calc(100vh - 112px)) clamp(270px,30vw,330px);padding-top:10px;padding-bottom:12px;row-gap:10px}
+  h1{font-size:34px}
+  .panel{gap:8px;padding:12px 16px}
+  #note{min-height:2.9em}
+  .pad{grid-template:repeat(3,44px)/repeat(3,50px)}
+  .tools{grid-auto-rows:44px}
+}
+@media(max-width:679px){
+  .tray{padding:10px}
+  .panel{padding:14px 14px 18px}
+  .controls{display:contents}
+  .tools{order:-1;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .pad{justify-self:center;grid-template:repeat(3,52px)/repeat(3,76px)}
+  .keys{display:none}
+}
+
+/* The field */
+.slide{transition:transform .16s ease-out}
+.beams{animation:on .2s ease-out}
+.spotted .smile,.gasp{display:none}
+.spotted .gasp{display:inline}
+.spotted .alien{animation:shake .3s}
+.home .alien{display:none}
+.home .ship{animation:lift 1.3s .15s ease-in forwards}
+.crashed{transform:rotate(-13deg);transform-origin:32px 40px}
+.crashed .bulb{fill:#5d7673}
+.puff{animation:puff 2.4s linear infinite}
+@keyframes on{from{opacity:.25}}
+@keyframes shake{25%{translate:-5px}75%{translate:5px}}
+@keyframes lift{30%{translate:0 -20px}to{translate:70px -900px}}
+@keyframes puff{from{opacity:.5;translate:0 0}to{opacity:0;translate:-7px -24px}}
+@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="scene" aria-hidden="true">
+<svg id="stars" fill="#fff1c9"></svg>
+<svg viewBox="0 0 1200 360" preserveAspectRatio="xMidYMax slice">
+  <g id="moon" fill="#fff1c9"><circle cx="985" cy="84" r="86" opacity=".07"/><circle cx="985" cy="84" r="66" opacity=".1"/><circle cx="985" cy="84" r="46"/></g>
+  <g fill="#e8d39c"><circle cx="970" cy="72" r="9"/><circle cx="1001" cy="96" r="12"/><circle cx="1003" cy="62" r="5"/><circle cx="968" cy="104" r="5"/></g>
+  <path fill="#5c8a79" d="M0 236C140 186 270 196 420 226S690 196 850 226s230-34 350-8v142H0z"/>
+  <path fill="#2f6757" d="M0 270C190 222 330 246 520 262S820 220 960 238s170 14 240 2v120H0z"/>
+  <g transform="translate(1010 168)">
+    <path fill="#b9b39c" d="M-34 30a17 17 0 0 1 34 0v62h-34z"/><path fill="#918b77" d="M-12 14a17 17 0 0 1 12 16v62h-12z"/>
+    <path fill="#b04f3c" d="M4 40l12-26 28-14 28 14 12 26v54H4z"/><path fill="#8d3b2e" d="M60 8l12 6 12 26v54H66z"/>
+    <path fill="none" stroke="#5e2821" stroke-width="7" stroke-linejoin="round" d="M0 42l14-31L44-4l30 15 14 31"/>
+    <path fill="#ffe08a" d="M36 20h16v15H36z"/><path fill="none" stroke="#f3dfc0" stroke-width="3" d="M28 54h32v40H28zl32 40m0-40L28 94"/>
+  </g>
+  <path fill="#1f5144" d="M0 300C220 262 420 292 640 284s380-18 560 4v72H0z"/>
+  <path fill="#153a31" d="M0 334c260-26 520-8 760-14s320-2 440 6v34H0z"/>
+</svg>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="bale" viewBox="0 0 64 64">
+    <ellipse cx="35" cy="53" rx="25" ry="6" fill="#0a2a21" opacity=".45"/>
+    <path fill="#cf9433" d="M22 13h22c9 0 15 8 15 20s-6 20-15 20H22z"/>
+    <path fill="none" stroke="#f3cf7d" stroke-width="3" stroke-linecap="round" d="M24 15h20c4 0 7 2 9 5"/>
+    <path fill="none" stroke="#a97320" stroke-width="2" stroke-linecap="round" d="M38 26h14M40 35h15M38 44h13"/>
+    <ellipse cx="22" cy="33" rx="15" ry="20" fill="#efc264"/>
+    <path fill="none" stroke="#bd8a2c" stroke-width="2.6" stroke-linecap="round" d="M22 33c2-3-3-6-5-1s2 11 7 9 7-13 1-17-15 3-14 11 5 15 11 15"/>
+  </symbol>
+  <symbol id="part0" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="16" fill="none" stroke="#8ff0d2" stroke-width="12" stroke-dasharray="7.6 4.97"/>
+    <circle cx="32" cy="32" r="12" fill="none" stroke="#8ff0d2" stroke-width="9"/><path fill="none" stroke="#d9fff2" stroke-width="3" stroke-linecap="round" d="M19 25a15 15 0 0 1 11-8"/>
+  </symbol>
+  <symbol id="part1" viewBox="0 0 64 64">
+    <path fill="#d9fff2" d="M26 9h12v7H26z"/><rect x="18" y="15" width="28" height="39" rx="6" fill="#8ff0d2"/><path fill="#5cc9aa" d="M39 15h1a6 6 0 0 1 6 6v27a6 6 0 0 1-6 6h-1z"/>
+    <path fill="#12493b" d="M33 21L23 37h7l-2 12 11-17h-7z"/>
+  </symbol>
+  <symbol id="part2" viewBox="0 0 64 64">
+    <path fill="none" stroke="#5cc9aa" stroke-width="6" stroke-linecap="round" d="M30 38l-7 15h20z"/><path fill="#8ff0d2" d="M12 17c1 17 14 28 31 26z"/>
+    <path fill="none" stroke="#d9fff2" stroke-width="4" stroke-linecap="round" d="M28 30l14-15"/><circle cx="43" cy="14" r="5" fill="#d9fff2"/>
+  </symbol>
+</svg>
+
+<main>
+  <header>
+    <h1>Crash site</h1>
+    <p>Pick up your ship parts and get back to the saucer. Stay out of the light.<span class="taps"> Tap to move.</span></p>
+  </header>
+  <div class="tray"><svg id="board" role="img" viewBox="0 0 320 320" aria-label="The field"></svg></div>
+  <section class="panel" aria-label="Controls">
+    <h2 id="name">Loading</h2>
+    <p id="note" role="status">Starting Python in your browser.</p>
+    <div class="score"><span>Turns <b id="turns">0</b></span><span>Fewest possible <b id="fewest">0</b></span><span id="found" role="img"></span></div>
+    <p class="taps">Tap the field on the side you want to go. Tap yourself to wait.</p>
+    <div class="controls">
+      <div class="pad">
+        <button data-go="up" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 14H3z"/></svg></button>
+        <button data-go="left" aria-label="Left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l14-9v18z"/></svg></button>
+        <button data-go="wait">Wait</button>
+        <button data-go="right" aria-label="Right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12L6 3v18z"/></svg></button>
+        <button data-go="down" aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20L3 6h18z"/></svg></button>
+      </div>
+      <div class="tools">
+        <button id="undo">Undo</button>
+        <button id="restart">Restart</button>
+        <button id="hint">Hint</button>
+        <button id="next" hidden>Next level</button>
+      </div>
+    </div>
+    <nav id="levels" aria-label="Levels"></nav>
+    <p class="keys">Arrow keys move, space waits, Z undoes. Clicking the field works too.</p>
+  </section>
+</main>
+
+<!-- Brython: Python 3 for the browser. It runs crash_site.py. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/brython/3.15.1/brython.min.js" integrity="sha512-NTp+K6Gr6Uy2PXNOVle4S4SgZZtXFRnpW4awPb3qa6Xj7zHw7Q+MKABJudZvHelViV3aS3rtusWLJajPeDAO2Q==" crossorigin="anonymous"></script>
+<script type="module">
+// The rules live in crash_site.py. This script sends it moves and draws the answer.
+// Claude's artifact pages can't serve .py files, so the copy published there loads the same code as crash_site.txt.
+const RULES = "crash_site.py";
+const $ = id => document.getElementById(id);
+const SQUARE = 64;
+const LOOK = { up: [0, -3], right: [3, 0], down: [0, 3], left: [-3, 0], wait: [0, 0] };
+const KEYS = { ArrowUp: "up", w: "up", ArrowRight: "right", d: "right", ArrowDown: "down", s: "down", ArrowLeft: "left", a: "left", " ": "wait" };
+const board = $("board");
+let play, view, drawnMap = "", best = {}; // best: your fewest turns, by level name
+
+// ---------- Drawing ----------
+const at = ([x, y]) => `translate(${x * SQUARE}px,${y * SQUARE}px)`;
+const place = (id, [x, y]) => `<use href="#${id}" x="${x * SQUARE}" y="${y * SQUARE}" width="${SQUARE}" height="${SQUARE}"/>`;
+
+const SHIP = `<ellipse cx="32" cy="54" rx="27" ry="6" fill="#0a2a21" opacity=".45"/>
+  <g class="hull"><path fill="#8ff0d2" d="M17 34c0-24 30-24 30 0z"/><path fill="#d9fff2" d="M22 31c0-8 4-12 9-13-3 4-4 8-4 13z"/>
+  <path fill="#8da5a2" d="M2 38c0 18 60 18 60 0z"/><ellipse cx="32" cy="37" rx="30" ry="9" fill="#dfe9e5"/><ellipse cx="32" cy="35" rx="17" ry="4" fill="#a9bdb9"/>
+  <g class="bulb" fill="#ff7a5c"><circle cx="13" cy="44" r="3"/><circle cx="25" cy="47" r="3"/><circle cx="39" cy="47" r="3"/><circle cx="51" cy="44" r="3"/></g></g>
+  <g id="smoke" fill="#c9dccb"><circle class="puff" cx="14" cy="25" r="6"/><circle class="puff" cx="20" cy="22" r="4" style="animation-delay:-1.2s"/></g>`;
+
+const ALIEN = `<ellipse cx="32" cy="55" rx="16" ry="5" fill="#0a2a21" opacity=".45"/>
+  <path fill="none" stroke="#a783e4" stroke-width="3.4" stroke-linecap="round" d="M25 19L18 7m21 12l7-12"/><circle cx="18" cy="7" r="4.4" fill="#fff1c9"/><circle cx="46" cy="7" r="4.4" fill="#fff1c9"/>
+  <path fill="#cfaeff" d="M13 42c0-19 8-27 19-27s19 8 19 27c0 10-5 15-9 11-3-3-4 3-10 3s-7-6-10-3c-4 4-9-1-9-11z"/>
+  <path fill="#a783e4" d="M38 16c8 3 13 11 13 26 0 10-5 15-9 11-1-1-2-1-3 0 7-11 7-27-1-37z"/>
+  <ellipse cx="24" cy="33" rx="7" ry="8.5" fill="#fff"/><ellipse cx="40" cy="33" rx="7" ry="8.5" fill="#fff"/>
+  <g id="pupils" fill="#2a1747"><circle cx="24" cy="34" r="3.8"/><circle cx="40" cy="34" r="3.8"/></g>
+  <path class="smile" fill="none" stroke="#2a1747" stroke-width="2.6" stroke-linecap="round" d="M28 46q4 3 8 0"/><ellipse class="gasp" cx="32" cy="47" rx="3.4" ry="4.4" fill="#2a1747"/>`;
+
+const lightBase = ({ at: [x, y], spin }) => `<g transform="translate(${x * SQUARE + 32} ${y * SQUARE + 32})">
+  <circle r="29" fill="#12352c"/><g transform="scale(${spin} 1)" fill="none" stroke="#ffb39f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M-14.5 -20.7A25.3 25.3 0 0 1 24.9 4.4M18.4 -1.6l6.2 6.8 5-7.8M14.5 20.7A25.3 25.3 0 0 1-24.9-4.4M-18.4 1.6l-6.2-6.8-5 7.8"/></g></g>`;
+const lightHead = `<circle r="17" fill="#5f7c7b"/><path fill="#dfe9e5" d="M-10 12a12 12 0 0 0 20 0l3-20h-26z"/><path fill="#a9bdb9" d="M4 17a12 12 0 0 0 6-5l3-20H5z"/><path fill="#fff1c9" d="M-17-17h34l-4 10h-26z"/>`;
+
+function drawField() {
+  const { width, height, bales, lights } = view;
+  let ground = "";
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const X = x * SQUARE, Y = y * SQUARE;
+    ground += `<path fill="${(x + y) % 2 ? "#2a7359" : "#256950"}" d="M${X} ${Y}h64v64h-64z"/>`;
+    if ((x * 5 + y * 3) % 4 === 1) ground += `<path fill="none" stroke="#4f9a78" stroke-width="2.4" stroke-linecap="round" d="M${X + 14} ${Y + 50}l-4-8m4 8v-11m0 11l5-7M${X + 47} ${Y + 20}l-4-7m4 7v-9m0 9l4-6"/>`;
+  }
+  board.setAttribute("viewBox", `0 0 ${width * SQUARE} ${height * SQUARE}`);
+  board.innerHTML = `${ground}<g id="light"></g><g id="soon"></g>${bales.map(b => place("bale", b)).join("")}
+    ${lights.map(lightBase).join("")}<g id="heads">${lights.map(({ at: [x, y] }) => `<g transform="translate(${x * SQUARE + 32} ${y * SQUARE + 32})"><g class="slide">${lightHead}</g></g>`).join("")}</g>
+    <g id="parts"></g><g style="transform:${at(view.ship)}"><g class="ship">${SHIP}</g></g><g class="slide" id="walker"><g class="alien">${ALIEN}</g></g>`;
+}
+
+function draw() {
+  const { alien, parts, lights, next, moves, status, level, name } = view;
+  if (view.map !== drawnMap) { drawField(); drawnMap = view.map; }
+  const left = parts.filter(p => !p.found).length;
+  board.setAttribute("class", status);
+  board.setAttribute("aria-label", `Field, ${view.width} by ${view.height} squares. You are in column ${alien[0] + 1}, row ${alien[1] + 1}.`);
+
+  // Light falling now, as a cone over the squares it covers.
+  $("light").innerHTML = `<g class="beams">${lights.map(({ at: [x, y], quarters, reach }) => reach ? `<g transform="translate(${x * SQUARE + 32} ${y * SQUARE + 32}) rotate(${quarters * 90})">
+    <path fill="#fff1c9" opacity=".3" d="M-32-32h64v${-reach * SQUARE}h-64z"/><path fill="#fff1c9" opacity=".5" d="M-13-12h26L27 ${-32 - reach * SQUARE}h-54z"/></g>` : "").join("")}</g>`;
+  // Squares lit after the next turn. The ones within a step of you are filled in.
+  $("soon").innerHTML = next.map(([x, y]) => {
+    const near = Math.abs(x - alien[0]) + Math.abs(y - alien[1]) < 2;
+    return `<rect x="${x * SQUARE + 6}" y="${y * SQUARE + 6}" width="52" height="52" rx="11" fill="${near ? "#ff7a5c66" : "none"}" stroke="#ff7a5c" stroke-width="${near ? 5 : 3.5}" stroke-dasharray="9 8.2" stroke-linecap="round"/>`;
+  }).join("");
+  [...$("heads").children].forEach((g, i) => { g.firstElementChild.style.transform = `rotate(${lights[i].quarters * 90}deg)`; });
+  $("parts").innerHTML = parts.map((p, i) => p.found ? "" : `<circle cx="${p.at[0] * SQUARE + 32}" cy="${p.at[1] * SQUARE + 32}" r="29" fill="#8ff0d2" opacity=".2"/>${place("part" + i % 3, p.at)}`).join("");
+
+  const [lookX, lookY] = LOOK[moves.at(-1) ?? "wait"];
+  $("pupils").setAttribute("transform", `translate(${lookX} ${lookY})`);
+  $("walker").style.transform = at(alien);
+  board.querySelector(".hull").classList.toggle("crashed", left > 0);
+  $("smoke").style.display = left ? "" : "none";
+
+  $("name").textContent = `${level + 1}. ${name}`;
+  $("turns").textContent = moves.length;
+  $("fewest").textContent = view.best;
+  $("found").innerHTML = parts.map((p, i) => `<svg class="${p.found ? "" : "no"}"><use href="#part${i % 3}"/></svg>`).join("");
+  $("found").setAttribute("aria-label", `${parts.length - left} of ${parts.length} parts found`);
+  $("note").textContent = note(left);
+  $("note").className = status === "spotted" ? "bad" : "";
+  $("undo").setAttribute("aria-disabled", !moves.length);
+  $("restart").setAttribute("aria-disabled", !moves.length);
+  $("hint").hidden = status === "home";
+  $("next").hidden = status !== "home" || level + 1 === view.names.length;
+  const buttons = $("levels").children;
+  if (buttons.length !== view.names.length) $("levels").innerHTML = view.names.map((_, i) => `<button data-level="${i}">${i + 1}</button>`).join("");
+  [...buttons].forEach((button, i) => {
+    const won = best[view.names[i]];
+    button.className = won ? (won.perfect ? "done best" : "done") : "";
+    if (i === level) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current");
+    button.setAttribute("aria-label", `Level ${i + 1}, ${view.names[i]}${won ? `, done in ${won.turns} turns` : ""}`);
+  });
+}
+
+// Stars go anywhere in the sky except behind the words or the moon.
+function drawStars() {
+  const clear = [...document.querySelectorAll("h1, header p, #moon")].map(e => e.getBoundingClientRect());
+  $("stars").innerHTML = Array.from({ length: Math.round(innerWidth / 22) }, (_, i) => ({ i, x: (i * 263 % 997) / 997 * innerWidth, y: i * 97 % 190 + 6 }))
+    .filter(({ x, y }) => !clear.some(b => x > b.left - 9 && x < b.right + 9 && y > b.top + scrollY - 9 && y < b.bottom + scrollY + 9))
+    .map(({ i, x, y }) => `<circle cx="${x}" cy="${y}" r="${i % 5 ? 1.3 : 2.3}" opacity="${0.35 + (i % 4) * 0.18}"/>`).join("");
+}
+
+function note(left) {
+  const { status, moves, hint, tip, level } = view;
+  const turns = moves.length;
+  if (status === "spotted") return "Spotted! Undo a turn, or restart.";
+  if (status === "home") {
+    const end = level + 1 === view.names.length ? " That was the last field." : "";
+    return (turns === view.best ? `Home in ${turns} turns. Nobody can do it in fewer.` : `Home in ${turns} turns. It can be done in ${view.best}.`) + end;
+  }
+  if (hint === "none") return "There is no way home from here. Undo a turn.";
+  if (hint) return hint === "wait" ? "Hint: wait here." : `Hint: go ${hint}.`;
+  if (!left) return "That's everything. Back to the saucer!";
+  if (tip) return tip;
+  return left === 1 ? "One part left to find." : `${left} parts left to find.`;
+}
+
+// ---------- Playing ----------
+function send(command, value) {
+  try { view = play(command, value); }
+  catch (error) { // a level someone is still working on
+    console.error(error);
+    $("note").textContent = `Level ${value + 1} won't open. Run python3 crash_site.py to see why.`;
+    $("note").className = "bad";
+    return;
+  }
+  if (view.status === "home") {
+    const turns = view.moves.length;
+    if (!best[view.name] || turns <= best[view.name].turns) best[view.name] = { turns, perfect: turns === view.best };
+  }
+  draw();
+  try { localStorage.setItem("crash-site", JSON.stringify(progress())); } catch {}
+}
+
+const progress = () => view ? { best, level: view.level, map: view.map, moves: view.moves } : {};
+
+function click(event) {
+  const button = event.target.closest("button");
+  if (!button || !view) return;
+  if (event.detail) button.blur(); // so the space bar waits instead of pressing the button again
+  const { go, level } = button.dataset;
+  if (go) send("go", go);
+  else if (level) send("level", +level);
+  else if (button.id === "next") send("level", view.level + 1);
+  else send(button.id);
+}
+
+function tapField(event) {
+  if (!view) return;
+  const box = board.getBoundingClientRect();
+  const x = (event.clientX - box.left) / box.width * view.width - view.alien[0] - 0.5;
+  const y = (event.clientY - box.top) / box.height * view.height - view.alien[1] - 0.5;
+  if (Math.max(Math.abs(x), Math.abs(y)) < 0.5) send("go", "wait");
+  else if (Math.abs(x) > Math.abs(y)) send("go", x > 0 ? "right" : "left");
+  else send("go", y > 0 ? "down" : "up");
+}
+
+function press(event) {
+  if (!view || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target.closest?.("button") && (event.key === " " || event.key === "Enter")) return;
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  const move = KEYS[key];
+  if (move) { event.preventDefault(); if (!event.repeat) send("go", move); }
+  else if (key === "z" || key === "Backspace") { event.preventDefault(); send("undo"); }
+  else if (key === "r") send("restart");
+  else if (key === "h") send("hint");
+  else if (key === "Enter" && !$("next").hidden) send("level", view.level + 1);
+}
+
+// ---------- Starting ----------
+async function start(kept) {
+  try {
+    const code = await fetch(RULES);
+    if (!code.ok) throw new Error(`${RULES}: ${code.status}`);
+    // Run the file as a module, then have Python hand its play() function to this page.
+    __BRYTHON__.runPythonSource(await code.text(), "crash_site");
+    __BRYTHON__.runPythonSource("from browser import window\nimport crash_site\nwindow.play = crash_site.play", "page");
+    play = window.play;
+
+    // Pick up where the last visit stopped, as long as that level still has the same map.
+    let saved = kept ?? {};
+    if (!saved.map) try { saved = JSON.parse(localStorage.getItem("crash-site")) ?? {}; } catch {}
+    best = saved.best ?? {};
+    try { view = play("level", saved.level ?? 0); }
+    catch { view = play("level", 0); }
+    if (saved.map === view.map) for (const move of saved.moves) view = play("go", move);
+    draw();
+    document.querySelector(".panel").addEventListener("click", click);
+    board.addEventListener("click", tapField);
+    addEventListener("keydown", press);
+  } catch (error) {
+    console.error(error);
+    $("name").textContent = "The game didn't start";
+    $("note").textContent = location.protocol === "file:" ? "A page opened straight from a folder can't read crash_site.py. Run python3 -m http.server in this folder, then open localhost:8000." : "Check your connection, then reload the page.";
+  }
+}
+
+drawStars();
+document.fonts?.ready.then(drawStars);
+addEventListener("resize", drawStars);
+const hot = window.claude?.hot; // keeps a game going when the page is updated while it is open
+hot?.snapshot?.(progress);
+if (hot?.ready) hot.ready(start); else start(hot?.data);
+</script>
+</body>
+</html>
